@@ -375,6 +375,35 @@ function createWindow() {
     }
   });
 
+  // Lock the mouse pointer automatically when entering fullscreen
+  mainWindow.on('enter-full-screen', () => {
+    if (mainWindow && mainWindow.webContents) {
+      mainWindow.webContents.executeJavaScript(`
+        (function() {
+          if (!document.pointerLockElement) {
+            const target = document.body;
+            if (target && target.requestPointerLock) {
+              target.requestPointerLock().catch(() => {});
+            }
+          }
+        })();
+      `).catch(err => console.error('Failed to lock pointer on fullscreen:', err));
+    }
+  });
+
+  // Release the mouse pointer when leaving fullscreen
+  mainWindow.on('leave-full-screen', () => {
+    if (mainWindow && mainWindow.webContents) {
+      mainWindow.webContents.executeJavaScript(`
+        (function() {
+          if (document.pointerLockElement) {
+            document.exitPointerLock();
+          }
+        })();
+      `).catch(err => console.error('Failed to unlock pointer on leave fullscreen:', err));
+    }
+  });
+
   mainWindow.webContents.on('did-finish-load', () => {
     mainWindow.webContents.executeJavaScript(`
       (function() {
@@ -421,7 +450,8 @@ function createWindow() {
           if ((e.button === 2 && rightButtonDown) || (e.button === 0 && leftButtonDown)) {
             if (e.button === 2) rightButtonDown = false;
             if (e.button === 0) leftButtonDown = false;
-            if (document.pointerLockElement) {
+            // Only exit pointer lock if not in fullscreen (fullscreen keeps the lock)
+            if (document.pointerLockElement && !document.fullscreenElement) {
               document.exitPointerLock();
             }
           }
