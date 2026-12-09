@@ -35,13 +35,10 @@ See `addons/README.txt` for a short reminder.
 - No address bar, tabs, or extra buttons
 - Starts on https://lasthavens.com/play
 - Window title: Lasthavens
-- Navigation is limited to the lasthavens.com domain (subdomains are allowed)
+- Navigation is limited to the configured domain (subdomains are allowed by default)
 - Set `"allowExternalNavigation": true` in `config.json` to allow leaving the domain
-- Title-bar X button closes the window (works even if the page tries to prevent it)
 - F11 = fullscreen (mouse pointer locks automatically while fullscreen)
 - F12 = screenshot (saved next to the app)
-- Ctrl/Cmd + C / V / X / A work
-- Holding left-click or right-click locks the mouse (useful for games)
 - Unzip and run — no install needed
 
 ## config.json
@@ -72,6 +69,6 @@ See `addons/README.txt` for a short reminder.
    Output is in `dist/win-unpacked/`.
 
 ## Notes
-By default, navigation is limited to the root domain in `config.json` (subdomains are allowed). Set `allowExternalNavigation` to `true` to turn this off. Modifier keys still work so games can use them. F11 and F12 only work while the window is focused.
+By default, navigation is limited to the root domain set in `config.json` (subdomains are allowed). Set `allowExternalNavigation` to `true` to turn this off. F11 and F12 only work while the window is focused.
 
 Cookies and screenshots are stored next to the app (unencrypted). The app does not update itself.
