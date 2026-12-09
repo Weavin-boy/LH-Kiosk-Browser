@@ -41,7 +41,7 @@ See `addons/README.txt` for a short reminder.
 - F11 = fullscreen
 - F12 = screenshot (saved next to the app)
 - Ctrl/Cmd + C / V / X / A work
-- Right-click and drag locks the mouse (useful for games)
+- Holding left-click or right-click locks the mouse (useful for games)
 - Unzip and run — no install needed
 
 ## config.json
