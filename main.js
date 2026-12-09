@@ -401,10 +401,12 @@ function createWindow() {
         pollGamepad();
 
         let rightButtonDown = false;
+        let leftButtonDown = false;
 
         document.addEventListener('mousedown', (e) => {
-          if (e.button === 2) {
-            rightButtonDown = true;
+          if (e.button === 2 || e.button === 0) {
+            if (e.button === 2) rightButtonDown = true;
+            if (e.button === 0) leftButtonDown = true;
             e.preventDefault();
             const target = (e.target && e.target.requestPointerLock) ? e.target : document.body;
             if (target && target.requestPointerLock) {
@@ -416,8 +418,9 @@ function createWindow() {
         }, true);
 
         document.addEventListener('mouseup', (e) => {
-          if (e.button === 2 && rightButtonDown) {
-            rightButtonDown = false;
+          if ((e.button === 2 && rightButtonDown) || (e.button === 0 && leftButtonDown)) {
+            if (e.button === 2) rightButtonDown = false;
+            if (e.button === 0) leftButtonDown = false;
             if (document.pointerLockElement) {
               document.exitPointerLock();
             }
@@ -433,6 +436,7 @@ function createWindow() {
             document.exitPointerLock();
           }
           rightButtonDown = false;
+          leftButtonDown = false;
         });
       })();
     `).catch(err => console.error('Failed to inject scripts:', err));
