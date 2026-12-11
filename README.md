@@ -12,9 +12,9 @@ Forked/adapted from [simple-kiosk-browser](https://github.com/Weavin-boy/simple-
 
 [Download the latest release](https://github.com/Weavin-boy/LH-Kiosk-Browser/releases/latest)
 
-**SHA-256** of `LH-Kiosk-Portable.zip` (v1.0.2):
+**SHA-256** of `LH-Kiosk-Portable.zip` (v1.0.3):
 ```
-1a13d4e805d3051d8021b5318bd490a7a0e78f4a615c9423844b61337c1c9aae
+d4848b3b196e4472c5b0f6a1775f56f876960b9631f9256f442ca0dba4d6d0dc
 ```
 
 ## Local Addons
