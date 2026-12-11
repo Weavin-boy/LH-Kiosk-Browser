@@ -68,14 +68,6 @@ jobs:
 
             SHA-256 of LH-Kiosk-Portable.zip:
             `${{ steps.sha.outputs.sha256 }}`
-
-            Electron fuses:
-            - runAsNode: false
-            - enableCookieEncryption: true
-            - enableNodeOptionsEnvironmentVariable: false
-            - enableNodeCliInspectArguments: false
-            - enableEmbeddedAsarIntegrityValidation: true
-            - onlyLoadAppFromAsar: true
           files: dist/LH-Kiosk-Portable.zip
           generate_release_notes: true
         env:
