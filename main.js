@@ -429,31 +429,36 @@ function createWindow() {
         window.addEventListener('gamepadconnected', () => console.log('Gamepad connected'));
         pollGamepad();
 
-        let rightButtonDown = false;
-        let leftButtonDown = false;
+        const buttonsDown = { 0: false, 1: false, 2: false };
+
+        function requestLock(e) {
+          e.preventDefault();
+          const target = (e.target && e.target.requestPointerLock) ? e.target : document.body;
+          if (target && target.requestPointerLock && !document.pointerLockElement) {
+            target.requestPointerLock().catch(() => {
+              document.body.requestPointerLock().catch(() => {});
+            });
+          }
+        }
+
+        function maybeExitLock() {
+          const anyDown = buttonsDown[0] || buttonsDown[1] || buttonsDown[2];
+          if (!anyDown && document.pointerLockElement && !document.fullscreenElement) {
+            document.exitPointerLock();
+          }
+        }
 
         document.addEventListener('mousedown', (e) => {
-          if (e.button === 2 || e.button === 0) {
-            if (e.button === 2) rightButtonDown = true;
-            if (e.button === 0) leftButtonDown = true;
-            e.preventDefault();
-            const target = (e.target && e.target.requestPointerLock) ? e.target : document.body;
-            if (target && target.requestPointerLock) {
-              target.requestPointerLock().catch(() => {
-                document.body.requestPointerLock().catch(() => {});
-              });
-            }
+          if (e.button === 0 || e.button === 1 || e.button === 2) {
+            buttonsDown[e.button] = true;
+            requestLock(e);
           }
         }, true);
 
         document.addEventListener('mouseup', (e) => {
-          if ((e.button === 2 && rightButtonDown) || (e.button === 0 && leftButtonDown)) {
-            if (e.button === 2) rightButtonDown = false;
-            if (e.button === 0) leftButtonDown = false;
-            // Only exit pointer lock if not in fullscreen (fullscreen keeps the lock)
-            if (document.pointerLockElement && !document.fullscreenElement) {
-              document.exitPointerLock();
-            }
+          if (e.button === 0 || e.button === 1 || e.button === 2) {
+            buttonsDown[e.button] = false;
+            maybeExitLock();
           }
         }, true);
 
@@ -465,8 +470,9 @@ function createWindow() {
           if (document.pointerLockElement) {
             document.exitPointerLock();
           }
-          rightButtonDown = false;
-          leftButtonDown = false;
+          buttonsDown[0] = false;
+          buttonsDown[1] = false;
+          buttonsDown[2] = false;
         });
       })();
     `).catch(err => console.error('Failed to inject scripts:', err));
