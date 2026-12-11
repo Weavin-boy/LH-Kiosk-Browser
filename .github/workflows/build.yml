@@ -64,6 +64,8 @@ jobs:
           tag_name: ${{ github.event_name == 'workflow_dispatch' && format('v{0}', github.event.inputs.version) || github.ref_name }}
           name: LH-Kiosk-Browser ${{ github.event_name == 'workflow_dispatch' && format('v{0}', github.event.inputs.version) || github.ref_name }}
           body: |
+            Fixed holding down left and right click at the same time
+
             SHA-256 of LH-Kiosk-Portable.zip:
             `${{ steps.sha.outputs.sha256 }}`
 
