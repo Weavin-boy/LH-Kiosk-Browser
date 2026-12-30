@@ -1,6 +1,6 @@
 {
   "name": "lh-kiosk-browser",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "description": "Minimal locked-down Chromium browser locked to Lasthavens with local addon support. Only title bar. Hotkeys: F11 fullscreen, F12 screenshot. No association with Lasthavens.",
   "main": "main.js",
   "scripts": {
@@ -10,6 +10,9 @@
   },
   "author": "Weavin-boy",
   "license": "MIT",
+  "dependencies": {
+    "koffi": "^2.14.1"
+  },
   "devDependencies": {
     "@electron/fuses": "^1.8.0",
     "electron": "^45.4.1",
@@ -23,8 +26,13 @@
     },
     "files": [
       "main.js",
+      "updater.js",
       "package.json",
-      "inject/**/*"
+      "inject/**/*",
+      "node_modules/koffi/**/*"
+    ],
+    "asarUnpack": [
+      "**/node_modules/koffi/**/*"
     ],
     "extraFiles": [
       {
@@ -34,7 +42,9 @@
       {
         "from": "addons",
         "to": "addons",
-        "filter": ["**/*"]
+        "filter": [
+          "**/*"
+        ]
       }
     ],
     "afterPack": "./scripts/afterPack.js",

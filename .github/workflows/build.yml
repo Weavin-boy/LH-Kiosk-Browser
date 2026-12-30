@@ -64,7 +64,10 @@ jobs:
           tag_name: ${{ github.event_name == 'workflow_dispatch' && format('v{0}', github.event.inputs.version) || github.ref_name }}
           name: LH-Kiosk-Browser ${{ github.event_name == 'workflow_dispatch' && format('v{0}', github.event.inputs.version) || github.ref_name }}
           body: |
-            Fixed holding down left and right click at the same time
+            Cursor hold stays where the mouse button went down.
+            Fullscreen no longer traps the mouse on a second monitor.
+            Startup waits until local addons verify.
+            Stable update check, once a week, can be turned off in config.json.
 
             SHA-256 of LH-Kiosk-Portable.zip:
             `${{ steps.sha.outputs.sha256 }}`

@@ -1,13 +1,51 @@
-// Sandboxed preload: only uses ipcRenderer (allowed even when fs is not).
-// Main process sends the full injection script as soon as this is ready.
-const { ipcRenderer, webFrame } = require('electron');
+// Sandboxed preload. Injects into the page before site scripts.
+const { contextBridge, ipcRenderer } = require('electron');
 
-ipcRenderer.on('lh-inject', function (event, script) {
-  webFrame.executeJavaScript(script).then(function () {
-    console.log('[LH preload] early injection done');
-  }).catch(function (err) {
-    console.error('[LH preload] injection failed', err);
-  });
+contextBridge.exposeInMainWorld('lhHost', {
+  restoreCursor(x, y) {
+    ipcRenderer.send('lh-restore-cursor', { x: x, y: y });
+  },
+  addonStatus(status) {
+    ipcRenderer.send('lh-addon-status', status);
+  },
 });
 
-ipcRenderer.send('lh-preload-ready');
+function inTopFrame() {
+  try {
+    return window.top === window;
+  } catch (err) {
+    return false;
+  }
+}
+
+function injectPageScript(code) {
+  if (!code) return;
+  const insert = function () {
+    const parent = document.documentElement || document.head;
+    if (!parent) return false;
+    const el = document.createElement('script');
+    el.textContent = code;
+    parent.appendChild(el);
+    el.remove();
+    return true;
+  };
+  if (insert()) return;
+  const observer = new MutationObserver(function () {
+    if (insert()) observer.disconnect();
+  });
+  observer.observe(document, { childList: true, subtree: true });
+}
+
+if (inTopFrame()) {
+  let script = '';
+  try {
+    script = ipcRenderer.sendSync('lh-get-injection') || '';
+  } catch (err) {
+    console.error('[LH preload] injection request failed', err);
+  }
+  try {
+    injectPageScript(script);
+  } catch (err) {
+    console.error('[LH preload] injection failed', err);
+  }
+}

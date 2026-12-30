@@ -1,5 +1,6 @@
 {
   "url": "https://lasthavens.com/play",
   "title": "Lasthavens",
-  "allowExternalNavigation": false
+  "allowExternalNavigation": false,
+  "checkForUpdates": true
 }

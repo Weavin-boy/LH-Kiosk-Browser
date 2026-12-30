@@ -1,7 +1,8 @@
-const { app, BrowserWindow, Notification, nativeImage, session, ipcMain } = require('electron');
+const { app, BrowserWindow, Notification, nativeImage, session, ipcMain, dialog, screen } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const https = require('https');
+const { runUpdateCheck } = require('./updater');
 
 if (app.isPackaged) {
   const portableDir = path.dirname(process.execPath);
@@ -23,8 +24,11 @@ let mainWindow;
 let lockedUrl = 'https://lasthavens.com/play';
 let windowTitle = 'Lasthavens';
 let allowExternalNavigation = false;
+let checkForUpdates = true;
 let addonsDir;
 let injectionScript = null;
+let setCursorPos = null;
+let updatesScheduled = false;
 
 function getAddonsDir() {
   if (app.isPackaged) {
@@ -77,11 +81,101 @@ function scanAddons() {
 }
 
 function buildInjectionScript(addons) {
-  if (!addons.length) return null;
   const injectDir = path.join(__dirname, 'inject');
+  const pointer = fs.readFileSync(path.join(injectDir, 'pointer.js'), 'utf8');
+  if (!addons.length) return pointer;
   const runtimeCore = fs.readFileSync(path.join(injectDir, 'runtime-core.js'), 'utf8');
   const loader = fs.readFileSync(path.join(injectDir, 'loader.js'), 'utf8');
-  return 'window.__LH_PAYLOAD = ' + JSON.stringify({ addons }) + ';\n' + runtimeCore + '\n' + loader;
+  return pointer + '\nwindow.__LH_PAYLOAD = ' + JSON.stringify({ addons }) + ';\n' + runtimeCore + '\n' + loader;
+}
+
+function validateAddons(addons) {
+  const errors = [];
+  for (const addon of addons) {
+    const tocName = addon.folder + '.toc';
+    const tocKey = Object.keys(addon.files).find(function (key) {
+      return key.toLowerCase() === tocName.toLowerCase();
+    });
+    if (!tocKey) {
+      errors.push(addon.folder + ': missing ' + tocName);
+      continue;
+    }
+    const text = Buffer.from(addon.files[tocKey], 'base64').toString('utf8');
+    if (!text.trim()) errors.push(addon.folder + ': TOC is empty');
+  }
+  return errors;
+}
+
+function errorPage(lines) {
+  const body = lines.map(function (line) {
+    return String(line)
+      .replace(/&/g, '&' + 'amp;')
+      .replace(/</g, '&' + 'lt;')
+      .replace(/>/g, '&' + 'gt;');
+  }).join('<br>');
+  return 'data:text/html;charset=utf-8,' + encodeURIComponent(
+    '<!DOCTYPE html><html><body style="margin:0;background:#12110e;color:#f3efe6;font:16px/1.45 Segoe UI,sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;text-align:center;padding:32px">' +
+    '<div><strong>Addons did not load correctly.</strong><p>' + body + '</p></div></body></html>'
+  );
+}
+
+function loadCursorControl() {
+  if (process.platform !== 'win32') return;
+  try {
+    const koffi = require('koffi');
+    const user32 = koffi.load('user32.dll');
+    setCursorPos = user32.func('bool __stdcall SetCursorPos(int x, int y)');
+  } catch (err) {
+    console.error('Cursor position restore is unavailable:', err.message);
+  }
+}
+
+function restoreCursor(dipX, dipY) {
+  if (!setCursorPos) return;
+  if (!Number.isFinite(dipX) || !Number.isFinite(dipY)) return;
+  if (dipX < -20000 || dipX > 20000 || dipY < -20000 || dipY > 20000) return;
+  const point = screen.dipToScreenPoint({ x: Math.round(dipX), y: Math.round(dipY) });
+  try {
+    setCursorPos(point.x, point.y);
+  } catch (err) {
+    console.error('SetCursorPos failed:', err.message);
+  }
+}
+
+function scheduleUpdates() {
+  if (updatesScheduled || !mainWindow) return;
+  updatesScheduled = true;
+  runUpdateCheck({
+    enabled: checkForUpdates,
+    packaged: app.isPackaged,
+    currentVersion: app.getVersion(),
+    stateFile: path.join(app.getPath('userData'), 'update-state.json'),
+    window: mainWindow,
+    appDir: path.dirname(process.execPath),
+    exeName: 'LH-Kiosk-Browser.exe',
+  }).catch(function (err) {
+    console.error('[LH] Update check failed:', err);
+  });
+}
+
+function waitForAddonStatus(timeoutMs) {
+  return new Promise(function (resolve) {
+    let settled = false;
+    function finish(status) {
+      if (settled) return;
+      settled = true;
+      ipcMain.removeListener('lh-addon-status', onStatus);
+      resolve(status);
+    }
+    function onStatus(event, status) {
+      if (!mainWindow || event.sender !== mainWindow.webContents) return;
+      finish(status && typeof status === 'object' ? status : { ok: false, message: 'Addon verification returned no status.' });
+    }
+    ipcMain.on('lh-addon-status', onStatus);
+    setTimeout(function () {
+      finish({ ok: false, message: 'Addon verification timed out.' });
+    }, timeoutMs);
+  });
 }
 
 function isValidHttpsUrl(url) {
@@ -147,7 +241,8 @@ function loadConfig() {
       }
       windowTitle = config.title || windowTitle;
       allowExternalNavigation = config.allowExternalNavigation === true;
-      console.log('Loaded config from', configPath, { lockedUrl, windowTitle, allowExternalNavigation });
+      if (config.checkForUpdates === false) checkForUpdates = false;
+      console.log('Loaded config from', configPath, { lockedUrl, windowTitle, allowExternalNavigation, checkForUpdates });
     } else {
       console.log('No config.json found at', configPath, '- using defaults');
     }
@@ -250,6 +345,7 @@ async function takeScreenshot() {
 
 function createWindow() {
   const addons = scanAddons();
+  const problems = validateAddons(addons);
   injectionScript = buildInjectionScript(addons);
 
   mainWindow = new BrowserWindow({
@@ -290,15 +386,16 @@ function createWindow() {
     mainWindow.destroy();
   });
 
-  // Preload signals when it is ready; we immediately send the injection script
-  ipcMain.on('lh-preload-ready', (event) => {
-    if (injectionScript && event.sender === mainWindow.webContents) {
-      console.log('[LH] sending injection to preload');
-      event.sender.send('lh-inject', injectionScript);
-    }
+  // Preload asks for the injection script synchronously, before site scripts run.
+  ipcMain.removeAllListeners('lh-get-injection');
+  ipcMain.on('lh-get-injection', function (event) {
+    event.returnValue = injectionScript || '';
   });
-
-  mainWindow.loadURL(lockedUrl);
+  ipcMain.removeAllListeners('lh-restore-cursor');
+  ipcMain.on('lh-restore-cursor', function (event, pos) {
+    if (!mainWindow || event.sender !== mainWindow.webContents || !pos) return;
+    restoreCursor(Number(pos.x), Number(pos.y));
+  });
 
   mainWindow.webContents.on('page-favicon-updated', async (event, favicons) => {
     if (favicons && favicons.length > 0) {
@@ -375,108 +472,45 @@ function createWindow() {
     }
   });
 
-  // Lock the mouse pointer automatically when entering fullscreen
-  mainWindow.on('enter-full-screen', () => {
-    if (mainWindow && mainWindow.webContents) {
-      mainWindow.webContents.executeJavaScript(`
-        (function() {
-          if (!document.pointerLockElement) {
-            const target = document.body;
-            if (target && target.requestPointerLock) {
-              target.requestPointerLock().catch(() => {});
-            }
-          }
-        })();
-      `).catch(err => console.error('Failed to lock pointer on fullscreen:', err));
+  if (problems.length) {
+    console.error('[LH] Addon validation failed:', problems);
+    mainWindow.loadURL(errorPage(problems));
+  } else {
+    // Fullscreen must not call requestPointerLock. On a dual-monitor desktop
+    // that confines the cursor to this window, so the other display is unreachable.
+    mainWindow.on('enter-full-screen', function () {
+      if (!mainWindow || !mainWindow.webContents) return;
+      mainWindow.webContents.executeJavaScript(
+        'window.__lhReleasePointerLock && window.__lhReleasePointerLock()'
+      ).catch(function (err) {
+        console.error('Failed to free the pointer on fullscreen:', err);
+      });
+    });
+
+    const addonStatus = addons.length ? waitForAddonStatus(20000) : null;
+    mainWindow.loadURL(lockedUrl);
+
+    if (!addonStatus) {
+      mainWindow.webContents.once('did-finish-load', scheduleUpdates);
+    } else {
+      addonStatus.then(function (status) {
+        if (!mainWindow) return;
+        if (!status || status.ok !== true) {
+          const detail = status && status.message ? status.message : 'Addon verification failed.';
+          console.error('[LH]', detail);
+          dialog.showMessageBox(mainWindow, {
+            type: 'error',
+            title: 'LH-Kiosk-Browser',
+            message: 'Addons did not load correctly.',
+            detail: detail,
+          }).catch(function () {});
+          return;
+        }
+        console.log('[LH] Addons ready:', status.folders, status.fileCount);
+        scheduleUpdates();
+      });
     }
-  });
-
-  // Release the mouse pointer when leaving fullscreen
-  mainWindow.on('leave-full-screen', () => {
-    if (mainWindow && mainWindow.webContents) {
-      mainWindow.webContents.executeJavaScript(`
-        (function() {
-          if (document.pointerLockElement) {
-            document.exitPointerLock();
-          }
-        })();
-      `).catch(err => console.error('Failed to unlock pointer on leave fullscreen:', err));
-    }
-  });
-
-  mainWindow.webContents.on('did-finish-load', () => {
-    mainWindow.webContents.executeJavaScript(`
-      (function() {
-        if (window.__lockedBrowserGamepad) return;
-        window.__lockedBrowserGamepad = true;
-
-        let lastButtons = [];
-        function pollGamepad() {
-          const gamepads = navigator.getGamepads ? navigator.getGamepads() : [];
-          for (const gp of gamepads) {
-            if (!gp) continue;
-            const buttons = gp.buttons.map(b => b.pressed);
-            if (buttons[0] && !lastButtons[0]) {
-              document.dispatchEvent(new KeyboardEvent('keydown', { key: 'F12', keyCode: 123, bubbles: true }));
-            }
-            if ((buttons[1] || buttons[9]) && !(lastButtons[1] || lastButtons[9])) {
-              document.dispatchEvent(new KeyboardEvent('keydown', { key: 'F11', keyCode: 122, bubbles: true }));
-            }
-            lastButtons = buttons;
-          }
-          requestAnimationFrame(pollGamepad);
-        }
-        window.addEventListener('gamepadconnected', () => console.log('Gamepad connected'));
-        pollGamepad();
-
-        const buttonsDown = { 0: false, 1: false, 2: false };
-
-        function requestLock(e) {
-          e.preventDefault();
-          const target = (e.target && e.target.requestPointerLock) ? e.target : document.body;
-          if (target && target.requestPointerLock && !document.pointerLockElement) {
-            target.requestPointerLock().catch(() => {
-              document.body.requestPointerLock().catch(() => {});
-            });
-          }
-        }
-
-        function maybeExitLock() {
-          const anyDown = buttonsDown[0] || buttonsDown[1] || buttonsDown[2];
-          if (!anyDown && document.pointerLockElement && !document.fullscreenElement) {
-            document.exitPointerLock();
-          }
-        }
-
-        document.addEventListener('mousedown', (e) => {
-          if (e.button === 0 || e.button === 1 || e.button === 2) {
-            buttonsDown[e.button] = true;
-            requestLock(e);
-          }
-        }, true);
-
-        document.addEventListener('mouseup', (e) => {
-          if (e.button === 0 || e.button === 1 || e.button === 2) {
-            buttonsDown[e.button] = false;
-            maybeExitLock();
-          }
-        }, true);
-
-        document.addEventListener('contextmenu', (e) => {
-          e.preventDefault();
-        }, true);
-
-        window.addEventListener('blur', () => {
-          if (document.pointerLockElement) {
-            document.exitPointerLock();
-          }
-          buttonsDown[0] = false;
-          buttonsDown[1] = false;
-          buttonsDown[2] = false;
-        });
-      })();
-    `).catch(err => console.error('Failed to inject scripts:', err));
-  });
+  }
 
   mainWindow.on('closed', () => {
     mainWindow = null;
@@ -486,6 +520,7 @@ function createWindow() {
 app.whenReady().then(() => {
   loadConfig();
   ensureAddonsDir();
+  loadCursorControl();
 
   const allowedPermissions = new Set([
     'clipboard-sanitized-write',

@@ -37,8 +37,11 @@ See `addons/README.txt` for a short reminder.
 - Window title: Lasthavens
 - Navigation is limited to the configured domain (subdomains are allowed by default)
 - Set `"allowExternalNavigation": true` in `config.json` to allow leaving the domain
-- F11 = fullscreen (mouse pointer locks automatically while fullscreen)
+- F11 = fullscreen. The mouse stays free, including on a second monitor
+- Holding left click, right click, and middle click keeps the cursor at the spot where the button went down
 - F12 = screenshot (saved next to the app)
+- Local addons are checked before the game starts. The game stays on the verification screen until that check passes
+- Once a week, a packaged Windows build asks before downloading a newer stable GitHub release
 - Unzip and run — no install needed
 
 ## config.json
@@ -46,12 +49,14 @@ See `addons/README.txt` for a short reminder.
 {
   "url": "https://lasthavens.com/play",
   "title": "Lasthavens",
-  "allowExternalNavigation": false
+  "allowExternalNavigation": false,
+  "checkForUpdates": true
 }
 ```
 - `url` — starting page (must be https://)
 - `title` — window title
 - `allowExternalNavigation` — set to `true` to allow navigation to other domains (default: false)
+- `checkForUpdates` — set to `false` to turn off the weekly stable-release check. Choosing No on the update dialog hides it for 14 days
 
 ## Build it yourself
 1. Install Node.js
@@ -71,4 +76,4 @@ See `addons/README.txt` for a short reminder.
 ## Notes
 By default, navigation is limited to the root domain set in `config.json` (subdomains are allowed). Set `allowExternalNavigation` to `true` to turn this off. F11 and F12 only work while the window is focused.
 
-Cookies and screenshots are stored next to the app (unencrypted). The app does not update itself.
+Cookies and screenshots are stored next to the app (unencrypted). A packaged Windows build checks GitHub for a newer stable release once a week. Yes downloads `LH-Kiosk-Portable.zip`, replaces the app, and restarts. `config.json`, `addons`, `data`, and `screenshots` are left in place. No hides the dialog for 14 days. Set `checkForUpdates` to `false` to disable the check.
