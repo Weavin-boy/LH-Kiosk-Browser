@@ -476,14 +476,24 @@ function createWindow() {
     console.error('[LH] Addon validation failed:', problems);
     mainWindow.loadURL(errorPage(problems));
   } else {
-    // Fullscreen must not call requestPointerLock. On a dual-monitor desktop
-    // that confines the cursor to this window, so the other display is unreachable.
+    // Electron fullscreen does not set document.fullscreenElement. Ask the
+    // page to take pointer lock and hold it until fullscreen ends, so the
+    // cursor stays on this window on a dual-monitor desktop.
     mainWindow.on('enter-full-screen', function () {
       if (!mainWindow || !mainWindow.webContents) return;
       mainWindow.webContents.executeJavaScript(
-        'window.__lhReleasePointerLock && window.__lhReleasePointerLock()'
+        'window.__lhSetWindowFullscreen && window.__lhSetWindowFullscreen(true)'
       ).catch(function (err) {
-        console.error('Failed to free the pointer on fullscreen:', err);
+        console.error('Failed to lock the pointer on fullscreen:', err);
+      });
+    });
+
+    mainWindow.on('leave-full-screen', function () {
+      if (!mainWindow || !mainWindow.webContents) return;
+      mainWindow.webContents.executeJavaScript(
+        'window.__lhSetWindowFullscreen && window.__lhSetWindowFullscreen(false)'
+      ).catch(function (err) {
+        console.error('Failed to release the pointer on leave fullscreen:', err);
       });
     });
 

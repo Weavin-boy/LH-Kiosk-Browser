@@ -1,6 +1,6 @@
-// Runs in the page before site scripts. Holds the OS cursor at the
-// press point for the whole time a mouse button is down, and drops the
-// warp events Chromium emits when pointer lock turns on or off.
+// Runs in the page before site scripts. Pointer lock stays on for the
+// whole fullscreen session. Outside fullscreen it stays on only while a
+// mouse button is held, and the OS cursor is put back at the press point.
 (function () {
   if (window.__lhPointerInstalled) return;
   window.__lhPointerInstalled = true;
@@ -9,32 +9,28 @@
   const buttonsDown = { 0: false, 1: false, 2: false };
   let anchor = null;
   let suppressUntil = 0;
-  let lockedAt = 0;
-  let swallowedRelease = false;
+  let swallowUntil = 0;
+  let windowFullscreen = false;
+  let fullscreenToken = 0;
 
   function anyDown() {
     return buttonsDown[0] || buttonsDown[1] || buttonsDown[2];
+  }
+
+  function armSwallow(ms) {
+    const until = performance.now() + ms;
+    if (until > swallowUntil) swallowUntil = until;
   }
 
   function requestLock() {
     if (document.pointerLockElement) return;
     const target = document.body || document.documentElement;
     if (!target || !target.requestPointerLock) return;
-    let pending = null;
+    if (anyDown()) armSwallow(40);
     try {
-      pending = target.requestPointerLock({ unadjustedMovement: true });
-    } catch (err) {
-      pending = null;
-    }
-    if (pending && typeof pending.catch === 'function') {
-      pending.catch(function () {
-        target.requestPointerLock().catch(function () {});
-      });
-    } else {
-      try {
-        target.requestPointerLock();
-      } catch (err) {}
-    }
+      const pending = target.requestPointerLock();
+      if (pending && typeof pending.catch === 'function') pending.catch(function () {});
+    } catch (err) {}
   }
 
   function exitLock() {
@@ -42,23 +38,51 @@
   }
 
   function restoreAnchor() {
+    if (windowFullscreen) return;
     if (!anchor || !window.lhHost || typeof window.lhHost.restoreCursor !== 'function') return;
     window.lhHost.restoreCursor(anchor.x, anchor.y);
   }
 
-  window.__lhReleasePointerLock = function () {
-    if (!anyDown()) exitLock();
+  window.__lhSetWindowFullscreen = function (on) {
+    windowFullscreen = !!on;
+    fullscreenToken += 1;
+    const token = fullscreenToken;
+    if (!windowFullscreen) {
+      if (!anyDown()) exitLock();
+      return;
+    }
+    function attempt(delay) {
+      setTimeout(function () {
+        if (token !== fullscreenToken || !windowFullscreen) return;
+        requestLock();
+      }, delay);
+    }
+    requestLock();
+    attempt(50);
+    attempt(200);
+    attempt(500);
   };
 
   window.addEventListener('pointerlockchange', function () {
     suppressUntil = performance.now() + 40;
     if (document.pointerLockElement) {
-      lockedAt = performance.now();
-      swallowedRelease = false;
+      if (anyDown()) armSwallow(40);
       return;
     }
     restoreAnchor();
     setTimeout(restoreAnchor, 60);
+    if (windowFullscreen) {
+      setTimeout(function () {
+        if (windowFullscreen && !document.pointerLockElement) requestLock();
+      }, 0);
+    }
+  }, true);
+
+  window.addEventListener('pointerlockerror', function () {
+    if (!windowFullscreen) return;
+    setTimeout(function () {
+      if (windowFullscreen && !document.pointerLockElement) requestLock();
+    }, 100);
   }, true);
 
   window.addEventListener('mousemove', function (e) {
@@ -67,47 +91,41 @@
     e.preventDefault();
   }, true);
 
-  window.addEventListener('pointerdown', function (e) {
-    if (window.__lhPointerSuspended) return;
-    if (e.button !== 0 && e.button !== 1 && e.button !== 2) return;
-    if (e.target && e.target.setPointerCapture) {
-      try {
-        e.target.setPointerCapture(e.pointerId);
-      } catch (err) {}
-    }
-  }, true);
-
   window.addEventListener('mousedown', function (e) {
     if (window.__lhPointerSuspended) return;
     if (e.button !== 0 && e.button !== 1 && e.button !== 2) return;
     const first = !anyDown();
     buttonsDown[e.button] = true;
     if (first) anchor = { x: e.screenX, y: e.screenY };
-    setTimeout(function () {
-      if (anyDown()) requestLock();
-    }, 0);
+    e.preventDefault();
+    requestLock();
   }, true);
 
-  // Chromium can emit a mouseup while it engages pointer lock, before the
-  // physical button is released. Swallow that single event.
+  // Entering pointer lock makes Chromium emit mouseup for every button
+  // that was down. Drop that burst so a left+right chord stays held.
   window.addEventListener('mouseup', function (e) {
     if (e.button !== 0 && e.button !== 1 && e.button !== 2) return;
-    const synthetic = document.pointerLockElement
-      && !swallowedRelease
-      && performance.now() - lockedAt < 30;
-    if (synthetic) {
-      swallowedRelease = true;
+    if (!buttonsDown[e.button]) return;
+    if (performance.now() < swallowUntil) {
       e.stopImmediatePropagation();
       e.preventDefault();
       return;
     }
     buttonsDown[e.button] = false;
-    if (!anyDown()) exitLock();
+    if (!anyDown() && !windowFullscreen) exitLock();
   }, true);
 
   window.addEventListener('contextmenu', function (e) {
     e.preventDefault();
   }, true);
+
+  window.addEventListener('blur', function () {
+    if (windowFullscreen) return;
+    buttonsDown[0] = false;
+    buttonsDown[1] = false;
+    buttonsDown[2] = false;
+    exitLock();
+  });
 
   if (window.__lockedBrowserGamepad) return;
   window.__lockedBrowserGamepad = true;

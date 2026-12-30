@@ -37,8 +37,8 @@ See `addons/README.txt` for a short reminder.
 - Window title: Lasthavens
 - Navigation is limited to the configured domain (subdomains are allowed by default)
 - Set `"allowExternalNavigation": true` in `config.json` to allow leaving the domain
-- F11 = fullscreen. The mouse stays free, including on a second monitor
-- Holding left click, right click, and middle click keeps the cursor at the spot where the button went down
+- F11 = fullscreen. The pointer locks to the window and stays there until you leave fullscreen
+- Holding left click and right click together stays active. Outside fullscreen, releasing every mouse button puts the cursor back where the button went down
 - F12 = screenshot (saved next to the app)
 - Local addons are checked before the game starts. The game stays on the verification screen until that check passes
 - Once a week, a packaged Windows build asks before downloading a newer stable GitHub release

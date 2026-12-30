@@ -64,8 +64,8 @@ jobs:
           tag_name: ${{ github.event_name == 'workflow_dispatch' && format('v{0}', github.event.inputs.version) || github.ref_name }}
           name: LH-Kiosk-Browser ${{ github.event_name == 'workflow_dispatch' && format('v{0}', github.event.inputs.version) || github.ref_name }}
           body: |
-            Cursor hold stays where the mouse button went down.
-            Fullscreen no longer traps the mouse on a second monitor.
+            Fullscreen locks the pointer to the window until fullscreen ends.
+            Left click and right click can be held together.
             Startup waits until local addons verify.
             Stable update check, once a week, can be turned off in config.json.
 
